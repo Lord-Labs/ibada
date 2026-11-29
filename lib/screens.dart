@@ -691,7 +691,10 @@ class SettingsScreen extends StatelessWidget {
                         : 'خلفية شاشة التنبيه',
                   ),
                   subtitle: Text(
-                    alertMedia.image ?? 'الخلفية الافتراضية',
+                    alertMedia.image ??
+                        (alertMedia.imageScope == 'notification'
+                            ? 'بدون صورة'
+                            : 'خلفية بسيطة'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),

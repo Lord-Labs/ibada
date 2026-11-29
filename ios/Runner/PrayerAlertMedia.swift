@@ -42,9 +42,12 @@ final class PrayerAlertMedia: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   private var pickerResult: CheckedContinuation<URL?, Never>?
 
   private static let soft = Choice(fileName: "ibada-soft.wav", label: "نغمة عبادة الهادئة")
-  private static let horizon = Choice(fileName: "ibada-alarm-horizon.jpg", label: "أفق المساء")
+  private static let medina = Choice(fileName: "adhan_medina.wav", label: "أذان المسجد النبوي")
+  private static let horizon = Choice(fileName: "ibada-alarm-horizon.jpg", label: "أفق السماء")
+  static let systemSound = Choice(fileName: "", label: "نغمة النظام")
+  static let noImage = Choice(fileName: "", label: "بدون صورة")
   private static let adhanPresets = [
-    "adhan_medina": Choice(fileName: "adhan_medina.wav", label: "أذان المسجد النبوي"),
+    "adhan_medina": medina,
     "adhan_classic": Choice(fileName: "adhan_classic.wav", label: "أذان آدم"),
     "adhan_aasim": Choice(fileName: "adhan_aasim.wav", label: "أذان عاصم جاويد"),
   ]
@@ -55,12 +58,18 @@ final class PrayerAlertMedia: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
       ?? Selection()
   }
 
+  private var effectiveSelection: Selection {
+    let saved = selection
+    let image = saved.image?.fileName == Self.horizon.fileName ? Self.horizon : saved.image
+    return Selection(sound: saved.sound ?? Self.medina, image: image ?? Self.horizon)
+  }
+
   func save(_ selection: Selection) throws {
     defaults.set(try JSONEncoder().encode(selection), forKey: key)
   }
 
   var status: [String: Any] {
-    let selection = selection
+    let selection = effectiveSelection
     var values: [String: Any] = [
       "imageSupported": true, "imageScope": "notification", "systemSounds": false,
       "soundPreset": bundledURL(Self.soft) != nil, "imagePreset": bundledURL(Self.horizon) != nil,
@@ -72,12 +81,12 @@ final class PrayerAlertMedia: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   }
 
   var soundName: String? {
-    guard let sound = selection.sound, url(for: sound, kind: .sound) != nil else { return nil }
+    guard let sound = effectiveSelection.sound, url(for: sound, kind: .sound) != nil else { return nil }
     return sound.fileName
   }
 
   func makeAttachmentCopy() -> URL? {
-    guard let image = selection.image, let source = url(for: image, kind: .image) else { return nil }
+    guard let image = effectiveSelection.image, let source = url(for: image, kind: .image) else { return nil }
     let copy = files.temporaryDirectory.appendingPathComponent("ibada-\(UUID().uuidString).jpg")
     do {
       try files.copyItem(at: source, to: copy)

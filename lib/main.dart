@@ -30,7 +30,10 @@ Future<void> refreshPrayerAlarms() async {
     final data = LocalData();
     final settings = await data.load();
     await data.refreshTimeZones(settings.place.zone);
-    await const PrayerAlarms().replace(PrayerCalculator(settings), DateTime.now());
+    await const PrayerAlarms().replace(
+      PrayerCalculator(settings),
+      DateTime.now(),
+    );
     refreshed = true;
   } finally {
     await channel.invokeMethod<void>('complete', refreshed);
@@ -305,14 +308,16 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     final List<_MediaChoice> choices = image
         ? [
             (
-              label: 'الخلفية الافتراضية',
+              label: media.imageScope == 'notification'
+                  ? 'بدون صورة'
+                  : 'خلفية بسيطة',
               icon: Icons.wallpaper_outlined,
               action: 'resetImage',
               preset: null,
             ),
             if (media.imagePreset)
               (
-                label: 'أفق المساء',
+                label: 'أفق السماء',
                 icon: Icons.landscape_outlined,
                 action: 'setImagePreset',
                 preset: 'horizon',

@@ -22,12 +22,14 @@ internal object PrayerAlertMedia {
     private const val MAX_BYTES = 25 * 1024 * 1024
     private const val MAX_IMAGE_EDGE = 1600
     private const val SOFT_LABEL = "نغمة عبادة الهادئة"
-    private const val HORIZON_LABEL = "أفق المساء"
+    private const val DEFAULT_SOUND = "adhan_medina"
+    private const val DEFAULT_IMAGE = "horizon"
+    private const val HORIZON_LABEL = "أفق السماء"
     private const val INVALID_SOUND = "اختر ملفًا صوتيًا صالحًا."
     private const val INVALID_IMAGE = "تعذّر قراءة الصورة. اختر صورة أخرى."
 
     private val soundPresets = mapOf(
-        "adhan_medina" to "أذان المسجد النبوي",
+        DEFAULT_SOUND to "أذان المسجد النبوي",
         "adhan_classic" to "أذان آدم",
         "adhan_aasim" to "أذان عاصم جاويد",
     )
@@ -39,7 +41,10 @@ internal object PrayerAlertMedia {
     fun status(context: Context): Map<String, Any?> {
         val saved = prefs(context)
         fun label(kind: String): String? {
-            val file = importFile(context, saved.getString(kind, null))
+            val selected = saved.getString(kind, if (kind == "sound") DEFAULT_SOUND else DEFAULT_IMAGE)
+            if (kind == "image" && selected == DEFAULT_IMAGE) return HORIZON_LABEL
+            if (kind == "sound" && selected in soundPresets) return soundPresets[selected]
+            val file = importFile(context, selected)
             return if (file == null || file.isFile) saved.getString("${kind}Label", null) else null
         }
         return mapOf(
@@ -52,12 +57,13 @@ internal object PrayerAlertMedia {
     fun select(context: Context, kind: String, preset: String?) {
         val label = when {
             preset == null -> null
-            kind == "image" && preset == "horizon" -> HORIZON_LABEL
+            kind == "image" && preset == DEFAULT_IMAGE -> HORIZON_LABEL
             kind == "sound" && preset == "soft" -> SOFT_LABEL
             kind == "sound" && preset in soundPresets -> soundPresets.getValue(preset)
             else -> error("خيار التنبيه غير متاح.")
         }
-        save(context, kind, preset, label)
+        // An empty value is an explicit choice of the basic sound or background.
+        save(context, kind, preset.orEmpty(), label)
     }
 
     @Synchronized
@@ -70,7 +76,7 @@ internal object PrayerAlertMedia {
     }
 
     fun sound(context: Context): Pair<String, Uri> {
-        val selected = prefs(context).getString("sound", null)
+        val selected = prefs(context).getString("sound", DEFAULT_SOUND)
         if (importFile(context, selected)?.isFile == true) return "_import" to importedSoundUri(context)
         val preset = selected?.takeIf { it in soundPresets }
         val resource = preset ?: "prayer_chime"
@@ -88,9 +94,9 @@ internal object PrayerAlertMedia {
     fun soundMime(context: Context) = prefs(context).getString("soundMime", null) ?: "audio/*"
 
     fun background(context: Context): ImageView? {
-        val selected = prefs(context).getString("image", null) ?: return null
+        val selected = prefs(context).getString("image", DEFAULT_IMAGE) ?: return null
         val view = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        if (selected == "horizon") {
+        if (selected == DEFAULT_IMAGE) {
             view.setImageResource(R.drawable.ibada_alarm_horizon)
         } else {
             val file = importFile(context, selected) ?: return null

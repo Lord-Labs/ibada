@@ -31,6 +31,7 @@ final class PrayerAlarmBridge {
   private let defaults = UserDefaults.standard
   private let media = PrayerAlertMedia()
   private let planKey = "ibada-prayer-plan"
+  private let mediaDefaultsKey = "ibada-prayer-media-defaults-1.2.2"
   private let refreshID = "app.ibada.refresh"
   private var operation: Task<Void, Never>?
 
@@ -88,8 +89,8 @@ final class PrayerAlarmBridge {
           case "pickImage":
             guard let pickedFile else { throw PrayerAlertMedia.MediaError.invalidImage }
             selection.image = try media.importFile(pickedFile, kind: .image)
-          case "resetSound": selection.sound = nil
-          case "resetImage": selection.image = nil
+          case "resetSound": selection.sound = PrayerAlertMedia.systemSound
+          case "resetImage": selection.image = PrayerAlertMedia.noImage
           case "setSoundPreset": selection.sound = try media.preset(call.arguments as? String, kind: .sound)
           default: selection.image = try media.preset(call.arguments as? String, kind: .image)
           }
@@ -216,6 +217,11 @@ final class PrayerAlarmBridge {
   private func apply(_ plan: [ScheduledPrayer], replacingMedia: Bool = false,
                      replacingNativeSound: Bool = false) async throws {
     let future = plan.filter { $0.date > Date() }
+    let selection = media.selection
+    let updatingDefaults = !defaults.bool(forKey: mediaDefaultsKey)
+    let updatingSound = updatingDefaults && selection.sound == nil
+    let updatingImage = updatingDefaults && selection.image == nil
+    let replaceNotifications = replacingMedia || updatingSound || updatingImage
     #if canImport(AlarmKit)
       if #available(iOS 26.0, *), alarmKitStatus().authorized {
         let manager = AlarmManager.shared
@@ -225,7 +231,8 @@ final class PrayerAlarmBridge {
           let wanted = Set(native.map(\.id))
           var scheduled = Set(existing.map(\.id))
           for alarm in existing where alarm.state == .scheduled &&
-              (replacingNativeSound || !wanted.contains(alarm.id)) && !alarm.id.uuidString.contains("-0009-") {
+              (replacingNativeSound || updatingSound || !wanted.contains(alarm.id)) &&
+              !alarm.id.uuidString.contains("-0009-") {
             try manager.cancel(id: alarm.id)
             scheduled.remove(alarm.id)
           }
@@ -233,7 +240,8 @@ final class PrayerAlarmBridge {
             try await addNative(event)
           }
           let fallback = await notificationsAllowed() ? Array(future.dropFirst(25).prefix(60)) : []
-          try await applyNotifications(fallback, replacingMedia: replacingMedia)
+          try await applyNotifications(fallback, replacingMedia: replaceNotifications)
+          if updatingDefaults { defaults.set(true, forKey: mediaDefaultsKey) }
           return
         } catch {
           for alarm in try manager.alarms where alarm.state == .scheduled &&
@@ -245,7 +253,8 @@ final class PrayerAlarmBridge {
       }
     #endif
     try await applyNotifications(await notificationsAllowed() ? Array(future.prefix(60)) : [],
-                                 replacingMedia: replacingMedia)
+                                 replacingMedia: replaceNotifications)
+    if updatingDefaults { defaults.set(true, forKey: mediaDefaultsKey) }
   }
 
   private func applyNotifications(_ wanted: [ScheduledPrayer], replacingMedia: Bool) async throws {
